@@ -13,34 +13,28 @@ import (
 	"github.com/mattgalvin/hue-v1-controller/internal/hue"
 )
 
-// app is a registered API key as the page sees it: without the key.
-type app struct {
-	ID       string `json:"id"`
-	Name     any    `json:"name"`
-	Created  any    `json:"created"`
-	LastUsed any    `json:"lastUsed"`
-	Current  bool   `json:"current"`
-}
-
 // appID stands in for a key, so that the page can name one without knowing it.
 func appID(key string) string {
 	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:8])
 }
 
-// apps lists the registered keys. Call it before redact removes them.
-func apps(state map[string]any, bridge *hue.Client) []app {
+// apps lists the registered apps without their keys. Call it before
+// redactState, which removes the bridge's own list and hides keys used as names.
+func apps(state map[string]any, bridge *hue.Client) []any {
 	config, _ := state["config"].(map[string]any)
 	whitelist, _ := config["whitelist"].(map[string]any)
-	list := make([]app, 0, len(whitelist))
+	list := make([]any, 0, len(whitelist))
 	for key, v := range whitelist {
 		entry, _ := v.(map[string]any)
-		list = append(list, app{
-			ID: appID(key), Name: entry["name"], Created: entry["create date"],
-			LastUsed: entry["last use date"], Current: bridge.IsOwnKey(key),
+		list = append(list, map[string]any{
+			"id": appID(key), "name": entry["name"], "created": entry["create date"],
+			"lastUsed": entry["last use date"], "current": bridge.IsOwnKey(key),
 		})
 	}
-	slices.SortFunc(list, func(a, b app) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortFunc(list, func(a, b any) int {
+		return strings.Compare(a.(map[string]any)["id"].(string), b.(map[string]any)["id"].(string))
+	})
 	return list
 }
 

@@ -177,7 +177,8 @@ func TestScheduleCommandGetsKey(t *testing.T) {
 
 const whitelist = `{"whitelist":{
 	"secret-key":{"name":"this","create date":"2020-01-01T00:00:00","last use date":"2020-01-02T00:00:00"},
-	"other-key":{"name":"old phone"}}}`
+	"other-key":{"name":"old phone"},
+	"named-key":{"name":"named-key"}}}`
 
 func TestAppsAreListedWithoutKeys(t *testing.T) {
 	app, _ := newApp(t, `{"config":`+whitelist+`}`)
@@ -185,7 +186,7 @@ func TestAppsAreListedWithoutKeys(t *testing.T) {
 	if !strings.Contains(body, "old phone") || !strings.Contains(body, appID("other-key")) || !strings.Contains(body, `"current":true`) {
 		t.Errorf("apps missing: %s", body)
 	}
-	if strings.Contains(body, key) || strings.Contains(body, "other-key") {
+	if strings.Contains(body, key) || strings.Contains(body, "other-key") || strings.Contains(body, "named-key") {
 		t.Errorf("response contains an API key: %s", body)
 	}
 }

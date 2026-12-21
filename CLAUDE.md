@@ -67,7 +67,8 @@ bridge call, add its route and a case in `TestForwarding`.
   or details of anyone's computer or network. Use placeholders in docs and tests.
 - **The API key stays on the server.** It must not reach the browser, logs or
   error messages. The bridge also returns other apps' keys (the whitelist, scene
-  owners, schedule addresses), so send its data through `redact`.
+  owners, schedule addresses, and some app names), so send its data through
+  `redactState` or `redact`.
 - **Keep the local-only protection.** With no login, the `127.0.0.1` listener and
   the Host and Origin checks are what keep other devices and web sites out.
 - **Network settings stay view only.** `checkConfig` lists the bridge settings that

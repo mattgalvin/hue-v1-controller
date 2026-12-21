@@ -45,7 +45,7 @@ func New(bridge *hue.Client) http.Handler {
 			return
 		}
 		state["apps"] = apps(state, bridge)
-		writeJSON(w, http.StatusOK, redact(state))
+		writeJSON(w, http.StatusOK, redactState(state))
 	})
 	for _, path := range []string{
 		"/lights/new", "/sensors/new", "/scenes/{id}", "/capabilities", "/info/timezones",
@@ -131,7 +131,7 @@ func read(bridge *hue.Client, pattern string) http.HandlerFunc {
 			writeError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, redactValue(v))
+		writeJSON(w, http.StatusOK, redact(v))
 	}
 }
 
