@@ -99,7 +99,17 @@ bridge call, add its route and a case in `TestForwarding`.
 
 ## Git
 
-- Work is committed on `main` (GitHub: `mattgalvin/hue-v1-controller`).
-- Ask Matt before every push. Approval covers that push only.
+- Never commit or push to `main` directly. Work on a branch and open a pull
+  request to `main` (GitHub: `mattgalvin/hue-v1-controller`).
+- CI (`.github/workflows/ci.yml`) must pass before merging. It checks formatting,
+  vet, tests, build and JavaScript syntax. Run the same checks before pushing.
+- Matt merges pull requests. Ask before pushing, unless Matt asked for the pull
+  request.
 - Keep the repo's configured commit email, a GitHub no-reply address.
 - End commit messages with the `Co-Authored-By` line your session gives you.
+
+More than one Claude chat may work in this folder, and they cannot see each other:
+
+- Before starting, run `git fetch` and `git status`, and read the recent commits.
+- Leave changes you did not make alone, and tell Matt about them.
+- Commit your finished work before handing back to Matt.
