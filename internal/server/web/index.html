@@ -7,17 +7,25 @@
 <title>Hue controller</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<script src="lib.js" defer></script>
+<script src="lights.js" defer></script>
+<script src="scenes.js" defer></script>
+<script src="automation.js" defer></script>
+<script src="sensors.js" defer></script>
+<script src="bridge.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <header>
   <h1>Hue controller</h1>
-  <p id="bridge">Connecting to the bridge…</p>
+  <p id="summary">Connecting to the bridge…</p>
   <nav aria-label="Sections">
     <a href="#rooms">Rooms</a>
     <a href="#lights">Lights</a>
     <a href="#scenes">Scenes</a>
-    <a href="#more">Sensors &amp; automation</a>
+    <a href="#automation">Automation</a>
+    <a href="#sensors">Sensors</a>
+    <a href="#bridge">Bridge</a>
   </nav>
 </header>
 <p id="problem" role="alert" hidden></p>

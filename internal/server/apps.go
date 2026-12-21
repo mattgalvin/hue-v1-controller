@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/mattgalvin/hue-v1-controller/internal/hue"
 )
@@ -38,6 +40,7 @@ func apps(state map[string]any, bridge *hue.Client) []app {
 			LastUsed: entry["last use date"], Current: bridge.IsOwnKey(key),
 		})
 	}
+	slices.SortFunc(list, func(a, b app) int { return strings.Compare(a.ID, b.ID) })
 	return list
 }
 

@@ -145,7 +145,7 @@ func TestBridgeErrorIsReported(t *testing.T) {
 
 func TestServesPage(t *testing.T) {
 	app, _ := newApp(t, `{}`)
-	for _, path := range []string{"/", "/app.js", "/style.css"} {
+	for _, path := range []string{"/", "/style.css", "/lib.js", "/lights.js", "/scenes.js", "/automation.js", "/sensors.js", "/bridge.js", "/app.js"} {
 		if w := call(app, "GET", path, ""); w.Code != 200 {
 			t.Errorf("%s: status %d", path, w.Code)
 		}
