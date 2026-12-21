@@ -1,0 +1,9 @@
+# Secrets
+.env
+
+# Go build output
+/bin/
+/hue-v1-controller
+*.exe
+*.test
+*.out

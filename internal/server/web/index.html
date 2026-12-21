@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Hue controller</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Hue controller</h1>
+  <p id="bridge">Connecting to the bridge…</p>
+  <nav aria-label="Sections">
+    <a href="#rooms">Rooms</a>
+    <a href="#lights">Lights</a>
+    <a href="#scenes">Scenes</a>
+    <a href="#more">Sensors &amp; automation</a>
+  </nav>
+</header>
+<p id="problem" role="alert" hidden></p>
+<main id="main"></main>
+<div id="toast" role="status" popover="manual"></div>
+<dialog id="dialog"><form method="dialog" id="form"></form></dialog>
+</body>
+</html>
