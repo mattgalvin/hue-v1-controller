@@ -47,3 +47,13 @@ go test ./...
 ```
 
 The tests use a fake bridge and never contact a real one.
+
+### VS Code
+
+Install the recommended Go extension and Delve
+(`go install github.com/go-delve/delve/cmd/dlv@latest`). In **Run and Debug**,
+choose one of these and press F5. Both open the page in your browser.
+
+- **Run Hue controller:** starts the app in a terminal, without the debugger.
+  It does not need the extension or Delve.
+- **Debug Hue controller:** starts it under the debugger, so breakpoints work.
