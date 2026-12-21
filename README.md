@@ -25,19 +25,29 @@ go build -o bin/hue-v1-controller .
 
 ## What it does
 
-- **Rooms and groups:** switch on and off, set brightness, white tone and
-  color, apply scenes, create, edit and delete.
-- **Lights:** the same controls, plus identify (blink), rename, delete and
-  search for new lights.
-- **Scenes:** apply, create from the current light settings, rename, overwrite
-  and delete.
-- **Sensors, schedules and rules:** view only.
+- **Rooms and groups:** control one room or all lights: on and off, brightness,
+  white tone, color, fade time, blink and color loop. Apply scenes. Create, edit
+  and delete rooms and groups.
+- **Lights:** the same controls, plus rename, delete, and search for new lights
+  (also by serial number or Touchlink).
+- **Scenes:** apply, create from the current light settings, choose the lights,
+  edit what each light does, overwrite and delete.
+- **Automation:** create, edit, switch off and delete schedules, rules (including
+  at sunset and sunrise) and resource links. Each form can also be edited as JSON.
+- **Sensors:** search, rename, change settings and delete. Set your location for
+  sunrise and sunset. Create software sensors and set their values.
+- **Bridge:** rename it, set the time zone, press the link button, register and
+  remove apps, check for and install software updates, and see how much more the
+  bridge can store.
+
+Network settings and the Zigbee channel are view only, because a mistake there
+could cut the bridge off.
 
 ## Access
 
 There is no login. The page is served on `127.0.0.1` only, so other devices on
 your network cannot open it. The API key stays in the Go program and is never
-sent to the browser. `.env` is ignored by git.
+sent to the browser. A key you create for another app is shown once. `.env` is ignored by git.
 
 ## Development
 

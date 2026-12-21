@@ -42,15 +42,20 @@ overrides `PORT`.
 - `internal/env`: the `.env` reader.
 - `internal/hue`: the bridge client. Sends one request at a time.
 - `internal/server/server.go`: routes, request checks and error responses.
+- `internal/server/check.go`: refuses bodies that change network settings, and
+  adds the API key to schedule commands.
+- `internal/server/apps.go`: lists, registers and removes apps (API keys).
 - `internal/server/redact.go`: removes API keys from bridge data.
 - `internal/server/web`: the page, in plain HTML, CSS and JavaScript with no
   build step. It is embedded in the program, so restart the app after editing it.
+  `lib.js` has the shared helpers, `app.js` the navigation and polling, and the
+  other scripts one page each. They are classic scripts that share globals, so
+  their order in `index.html` matters.
 
 The page reads everything from `GET /api/state` (every 10 seconds, and after each
-change). Its writes go to `/api/lights`, `/api/groups` and `/api/scenes`, which
-`server.go` passes to the same path on the bridge. Only the routes listed there
-are passed on. To support a new bridge call, add its route and a case in
-`TestForwarding`.
+change), and a few extra reads when needed. `server.go` passes other calls to the
+same path on the bridge, but only the routes listed there. To support a new
+bridge call, add its route and a case in `TestForwarding`.
 
 ## Rules
 
@@ -65,6 +70,10 @@ are passed on. To support a new bridge call, add its route and a case in
   owners, schedule addresses), so send its data through `redact`.
 - **Keep the local-only protection.** With no login, the `127.0.0.1` listener and
   the Host and Origin checks are what keep other devices and web sites out.
+- **Network settings stay view only.** `checkConfig` lists the bridge settings that
+  may be changed. Never add the IP address, network mask, gateway, DHCP, proxy or
+  Zigbee channel. Schedules and rules may not write to `/config` either.
+- The page may show a key only once, when it registers another app.
 - Use the standard library. Ask before adding a dependency.
 - In `app.js`, build elements with `h()`. Never put bridge data in `innerHTML`.
 
@@ -80,6 +89,11 @@ are passed on. To support a new bridge call, add its route and a case in
 - A light can be in only one `Room`, but in any number of `LightGroup`s.
 - Group `0` means all lights. Scenes are applied with
   `PUT /groups/{id}/action` and `{"scene": "<id>"}`.
+- Schedule commands need `/api/<key>` in their address. Rule actions must not
+  have it.
+- Sunrise and sunset work only after a location is set on the Daylight sensor. The
+  bridge never shows that location, only `configured: true`.
+- `GET /groups` leaves out group `0`, so the page builds "All lights" itself.
 - Creating or overwriting a scene stores the lights' current settings.
 
 ## Git
