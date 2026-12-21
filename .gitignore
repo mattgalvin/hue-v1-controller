@@ -7,3 +7,6 @@
 *.exe
 *.test
 *.out
+
+# Notes for Claude Code about this computer
+CLAUDE.local.md
