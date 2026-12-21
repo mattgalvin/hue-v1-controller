@@ -20,7 +20,8 @@ const maxResponse = 4 << 20
 // Client talks to one bridge. The original bridge copes badly with parallel
 // requests, so the client sends them one at a time.
 type Client struct {
-	base string
+	root string // http://host/api
+	key  string
 	http *http.Client
 	mu   sync.Mutex
 }
@@ -28,7 +29,8 @@ type Client struct {
 // New returns a client for the bridge at host (an IP or host:port).
 func New(host, key string) *Client {
 	return &Client{
-		base: "http://" + host + "/api/" + url.PathEscape(key),
+		root: "http://" + host + "/api",
+		key:  key,
 		http: &http.Client{Timeout: 10 * time.Second},
 	}
 }
@@ -62,10 +64,45 @@ func (c *Client) State(ctx context.Context) (json.RawMessage, error) {
 // response. If the bridge reports any error, Do returns an *APIError. Other
 // parts of the same request may still have been applied.
 func (c *Client) Do(ctx context.Context, method, path string, body []byte) (json.RawMessage, error) {
+	return c.send(ctx, method, c.root+"/"+url.PathEscape(c.key)+path, body)
+}
+
+// CommandAddress returns the address a schedule must use to call path. Unlike
+// rule actions, schedule commands have to include an API key.
+func (c *Client) CommandAddress(path string) string {
+	return "/api/" + c.key + path
+}
+
+// IsOwnKey reports whether key is the one this client uses.
+func (c *Client) IsOwnKey(key string) bool { return key == c.key }
+
+// Register creates an API key for another app. The bridge allows this only
+// shortly after its link button was pressed.
+func (c *Client) Register(ctx context.Context, deviceType string) (string, error) {
+	body, err := json.Marshal(map[string]string{"devicetype": deviceType})
+	if err != nil {
+		return "", err
+	}
+	data, err := c.send(ctx, http.MethodPost, c.root, body)
+	if err != nil {
+		return "", err
+	}
+	var reply []struct {
+		Success struct {
+			Username string `json:"username"`
+		} `json:"success"`
+	}
+	if json.Unmarshal(data, &reply) != nil || len(reply) == 0 || reply[0].Success.Username == "" {
+		return "", errors.New("the bridge did not return a new key")
+	}
+	return reply[0].Success.Username, nil
+}
+
+func (c *Client) send(ctx context.Context, method, target string, body []byte) (json.RawMessage, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 	if err != nil {
 		return nil, errors.New("invalid bridge address or request path")
 	}

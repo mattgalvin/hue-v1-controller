@@ -44,61 +44,140 @@ func New(bridge *hue.Client) http.Handler {
 			writeError(w, errors.New("the bridge sent an unexpected response"))
 			return
 		}
+		state["apps"] = apps(state, bridge)
 		writeJSON(w, http.StatusOK, redact(state))
 	})
-
-	// Only the calls the page needs are passed on. {id} is checked by forward.
-	for _, route := range []struct{ method, collection, rest string }{
-		{"POST", "/lights", ""}, // search for new lights
-		{"PUT", "/lights", "/{id}"},
-		{"PUT", "/lights", "/{id}/state"},
-		{"DELETE", "/lights", "/{id}"},
-		{"POST", "/groups", ""},
-		{"PUT", "/groups", "/{id}"},
-		{"PUT", "/groups", "/{id}/action"},
-		{"DELETE", "/groups", "/{id}"},
-		{"POST", "/scenes", ""},
-		{"PUT", "/scenes", "/{id}"},
-		{"DELETE", "/scenes", "/{id}"},
+	for _, path := range []string{
+		"/lights/new", "/sensors/new", "/scenes/{id}", "/capabilities", "/info/timezones",
 	} {
-		mux.HandleFunc(route.method+" /api"+route.collection+route.rest, forward(bridge, route.collection+route.rest))
+		mux.HandleFunc("GET /api"+path, read(bridge, path))
 	}
+
+	// Only the calls the page needs are passed on. check may refuse or change
+	// the body.
+	for _, route := range []struct {
+		method, path string
+		check        checkFunc
+	}{
+		{"POST", "/lights", nil}, // search for new lights
+		{"PUT", "/lights/{id}", nil},
+		{"PUT", "/lights/{id}/state", nil},
+		{"DELETE", "/lights/{id}", nil},
+		{"POST", "/groups", nil},
+		{"PUT", "/groups/{id}", nil},
+		{"PUT", "/groups/{id}/action", nil},
+		{"DELETE", "/groups/{id}", nil},
+		{"POST", "/scenes", nil},
+		{"PUT", "/scenes/{id}", nil},
+		{"PUT", "/scenes/{id}/lightstates/{light}", nil},
+		{"DELETE", "/scenes/{id}", nil},
+		{"POST", "/sensors", nil}, // create, or search when there is no body
+		{"PUT", "/sensors/{id}", nil},
+		{"PUT", "/sensors/{id}/config", nil},
+		{"PUT", "/sensors/{id}/state", nil},
+		{"DELETE", "/sensors/{id}", nil},
+		{"POST", "/schedules", checkSchedule(bridge)},
+		{"PUT", "/schedules/{id}", checkSchedule(bridge)},
+		{"DELETE", "/schedules/{id}", nil},
+		{"POST", "/rules", checkRule},
+		{"PUT", "/rules/{id}", checkRule},
+		{"DELETE", "/rules/{id}", nil},
+		{"POST", "/resourcelinks", nil},
+		{"PUT", "/resourcelinks/{id}", nil},
+		{"DELETE", "/resourcelinks/{id}", nil},
+		{"PUT", "/config", checkConfig},
+	} {
+		mux.HandleFunc(route.method+" /api"+route.path, forward(bridge, route.path, route.check))
+	}
+
+	mux.HandleFunc("POST /api/apps", registerApp(bridge))
+	mux.HandleFunc("DELETE /api/apps/{id}", deleteApp(bridge))
 
 	// There is no login, so refuse requests that other web sites cause the
 	// browser to send: by Origin, and by Host against DNS rebinding.
 	return localOnly(http.NewCrossOriginProtection().Handler(mux))
 }
 
-func forward(bridge *hue.Client, pattern string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		path := pattern
-		if id := r.PathValue("id"); id != "" {
-			if !validID.MatchString(id) {
-				writeJSON(w, http.StatusBadRequest, errorBody("invalid id"))
-				return
-			}
-			path = strings.Replace(pattern, "{id}", id, 1)
+// bridgePath fills in the {id} and {light} parts of a route.
+func bridgePath(r *http.Request, pattern string) (string, bool) {
+	for _, name := range []string{"id", "light"} {
+		placeholder := "{" + name + "}"
+		if !strings.Contains(pattern, placeholder) {
+			continue
 		}
+		value := r.PathValue(name)
+		if !validID.MatchString(value) {
+			return "", false
+		}
+		pattern = strings.Replace(pattern, placeholder, value, 1)
+	}
+	return pattern, true
+}
 
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
-		if err != nil {
-			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("request is too large"))
+func read(bridge *hue.Client, pattern string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		path, ok := bridgePath(r, pattern)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, errorBody("invalid id"))
 			return
 		}
-		if len(body) > 0 {
-			var obj map[string]any
-			if json.Unmarshal(body, &obj) != nil {
-				writeJSON(w, http.StatusBadRequest, errorBody("expected a JSON object"))
+		data, err := bridge.Do(r.Context(), http.MethodGet, path, nil)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		var v any
+		if err := json.Unmarshal(data, &v); err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, redactValue(v))
+	}
+}
+
+func forward(bridge *hue.Client, pattern string, check checkFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		path, ok := bridgePath(r, pattern)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, errorBody("invalid id"))
+			return
+		}
+		body, obj, ok := readObject(w, r)
+		if !ok {
+			return
+		}
+		if check != nil {
+			err := check(obj)
+			if err == nil {
+				body, err = json.Marshal(obj)
+			}
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
 				return
 			}
 		}
-
 		if _, err := bridge.Do(r.Context(), r.Method, path, body); err != nil {
 			writeError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
+}
+
+// readObject reads a request body that is empty or a JSON object. If it is
+// neither, readObject answers the request and returns false.
+func readObject(w http.ResponseWriter, r *http.Request) ([]byte, map[string]any, bool) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("request is too large"))
+		return nil, nil, false
+	}
+	var obj map[string]any
+	if len(body) > 0 && (json.Unmarshal(body, &obj) != nil || obj == nil) {
+		writeJSON(w, http.StatusBadRequest, errorBody("expected a JSON object"))
+		return nil, nil, false
+	}
+	return body, obj, true
 }
 
 func localOnly(next http.Handler) http.Handler {

@@ -84,3 +84,25 @@ func TestConnectionErrorHidesKey(t *testing.T) {
 		t.Errorf("error leaks the API key: %v", err)
 	}
 }
+
+func TestRegister(t *testing.T) {
+	c := bridge(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.Method != "POST" || r.URL.Path != "/api" || string(body) != `{"devicetype":"app#phone"}` {
+			t.Errorf("got %s %s %s", r.Method, r.URL.Path, body)
+		}
+		io.WriteString(w, `[{"success":{"username":"new-key"}}]`)
+	})
+	if got, err := c.Register(context.Background(), "app#phone"); err != nil || got != "new-key" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+func TestRegisterNeedsLinkButton(t *testing.T) {
+	c := bridge(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `[{"error":{"type":101,"address":"","description":"link button not pressed"}}]`)
+	})
+	if _, err := c.Register(context.Background(), "app"); err == nil {
+		t.Fatal("expected an error")
+	}
+}

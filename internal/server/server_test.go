@@ -52,7 +52,30 @@ func TestForwarding(t *testing.T) {
 		{"DELETE", "/groups/2", ""},
 		{"POST", "/scenes", `{"name":"Dusk"}`},
 		{"PUT", "/scenes/ab-C_1", `{"storelightstate":true}`},
+		{"PUT", "/scenes/ab-C_1/lightstates/3", `{"on":true,"ct":300}`},
 		{"DELETE", "/scenes/ab-C_1", ""},
+		{"POST", "/lights", `{"deviceid":["45AF34"]}`},
+		{"POST", "/sensors", ""},
+		{"POST", "/sensors", `{"name":"Flag","type":"CLIPGenericFlag"}`},
+		{"PUT", "/sensors/1", `{"name":"Sun"}`},
+		{"PUT", "/sensors/1/config", `{"lat":"010.0000N"}`},
+		{"PUT", "/sensors/2/state", `{"flag":true}`},
+		{"DELETE", "/sensors/2", ""},
+		{"POST", "/schedules", `{"localtime":"W127/T23:00:00"}`},
+		{"PUT", "/schedules/1", `{"status":"disabled"}`},
+		{"DELETE", "/schedules/1", ""},
+		{"POST", "/rules", `{"actions":[{"address":"/groups/0/action","body":{"on":false},"method":"PUT"}]}`},
+		{"PUT", "/rules/1", `{"status":"disabled"}`},
+		{"DELETE", "/rules/1", ""},
+		{"POST", "/resourcelinks", `{"links":["/groups/1"],"name":"Link"}`},
+		{"PUT", "/resourcelinks/1", `{"name":"Link"}`},
+		{"DELETE", "/resourcelinks/1", ""},
+		{"PUT", "/config", `{"name":"Bridge"}`},
+		{"PUT", "/config", `{"timezone":"Europe/Paris"}`},
+		{"PUT", "/config", `{"linkbutton":true}`},
+		{"PUT", "/config", `{"touchlink":true}`},
+		{"PUT", "/config", `{"swupdate":{"checkforupdate":true}}`},
+		{"PUT", "/config", `{"swupdate":{"updatestate":3}}`},
 	} {
 		app, last := newApp(t, `[{"success":{}}]`)
 		w := call(app, tc.method, "/api"+tc.path, tc.body)
@@ -72,6 +95,17 @@ func TestRefusedRequestsNeverReachBridge(t *testing.T) {
 		"not an object": {"PUT", "/api/lights/1/state", "[1]", nil, 400},
 		"unknown route": {"DELETE", "/api/config/whitelist/x", "", nil, 405},
 		"cross origin":  {"PUT", "/api/lights/1/state", `{"on":true}`, []string{"Origin", "http://evil.example"}, 403},
+		"bad light id":  {"PUT", "/api/scenes/a/lightstates/%2e%2e", "{}", nil, 400},
+		"empty config":  {"PUT", "/api/config", "", nil, 400},
+		"network":       {"PUT", "/api/config", `{"name":"x","ipaddress":"192.0.2.1"}`, nil, 400},
+		"dhcp":          {"PUT", "/api/config", `{"dhcp":false}`, nil, 400},
+		"zigbee":        {"PUT", "/api/config", `{"zigbeechannel":11}`, nil, 400},
+		"swupdate":      {"PUT", "/api/config", `{"swupdate":{"url":"http://x"}}`, nil, 400},
+		"schedule network": {"POST", "/api/schedules",
+			`{"command":{"address":"/api/hidden/config","method":"PUT","body":{"dhcp":false}}}`, nil, 400},
+		"schedule path": {"POST", "/api/schedules", `{"command":{"address":"/groups/../config"}}`, nil, 400},
+		"rule network":  {"PUT", "/api/rules/1", `{"actions":[{"address":"/config","method":"PUT","body":{}}]}`, nil, 400},
+		"app name":      {"POST", "/api/apps", `{}`, nil, 400},
 		"foreign host":  {"GET", "/api/state", "", []string{"Host", "evil.example:8080"}, 403},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -115,5 +149,67 @@ func TestServesPage(t *testing.T) {
 		if w := call(app, "GET", path, ""); w.Code != 200 {
 			t.Errorf("%s: status %d", path, w.Code)
 		}
+	}
+}
+
+func TestReads(t *testing.T) {
+	for _, path := range []string{"/lights/new", "/sensors/new", "/scenes/ab-C_1", "/capabilities", "/info/timezones"} {
+		app, last := newApp(t, `{"name":"x","owner":"secret-key"}`)
+		w := call(app, "GET", "/api"+path, "")
+		if want := "GET " + path + " "; w.Code != 200 || *last != want {
+			t.Errorf("status %d, bridge got %q, want %q", w.Code, *last, want)
+		}
+		if strings.Contains(w.Body.String(), key) {
+			t.Errorf("%s: response contains an API key", path)
+		}
+	}
+}
+
+func TestScheduleCommandGetsKey(t *testing.T) {
+	for _, address := range []string{"/groups/1/action", "/api/hidden/groups/1/action"} {
+		app, last := newApp(t, `[{"success":{"id":"1"}}]`)
+		w := call(app, "POST", "/api/schedules", `{"command":{"address":"`+address+`"}}`)
+		if want := `POST /schedules {"command":{"address":"/api/secret-key/groups/1/action"}}`; w.Code != 200 || *last != want {
+			t.Errorf("status %d, bridge got %q, want %q", w.Code, *last, want)
+		}
+	}
+}
+
+const whitelist = `{"whitelist":{
+	"secret-key":{"name":"this","create date":"2020-01-01T00:00:00","last use date":"2020-01-02T00:00:00"},
+	"other-key":{"name":"old phone"}}}`
+
+func TestAppsAreListedWithoutKeys(t *testing.T) {
+	app, _ := newApp(t, `{"config":`+whitelist+`}`)
+	body := call(app, "GET", "/api/state", "").Body.String()
+	if !strings.Contains(body, "old phone") || !strings.Contains(body, appID("other-key")) || !strings.Contains(body, `"current":true`) {
+		t.Errorf("apps missing: %s", body)
+	}
+	if strings.Contains(body, key) || strings.Contains(body, "other-key") {
+		t.Errorf("response contains an API key: %s", body)
+	}
+}
+
+func TestDeleteApp(t *testing.T) {
+	for id, want := range map[string]struct {
+		status int
+		last   string
+	}{
+		appID("other-key"): {200, "DELETE /config/whitelist/other-key "},
+		appID(key):         {400, "GET /config "},
+		"unknown":          {404, "GET /config "},
+	} {
+		app, last := newApp(t, whitelist)
+		if w := call(app, "DELETE", "/api/apps/"+id, ""); w.Code != want.status || *last != want.last {
+			t.Errorf("%s: status %d, last call %q", id, w.Code, *last)
+		}
+	}
+}
+
+func TestRegisterApp(t *testing.T) {
+	app, _ := newApp(t, `[{"success":{"username":"brand-new"}}]`)
+	w := call(app, "POST", "/api/apps", `{"devicetype":"phone"}`)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "brand-new") {
+		t.Errorf("status %d: %s", w.Code, w.Body)
 	}
 }
